@@ -1,0 +1,109 @@
+[
+  {
+    "id": "math_01",
+    "query": "What is 15 + 27?",
+    "expected": "42",
+    "scorer": "exact_match",
+    "category": "math"
+  },
+  {
+    "id": "math_02",
+    "query": "What is 144 / 12?",
+    "expected": "12",
+    "scorer": "exact_match",
+    "category": "math"
+  },
+  {
+    "id": "math_03",
+    "query": "What is 2 to the power of 10?",
+    "expected": "1024",
+    "scorer": "exact_match",
+    "category": "math"
+  },
+  {
+    "id": "logic_01",
+    "query": "If all roses are flowers and some flowers fade quickly, can we conclude that some roses fade quickly?",
+    "expected": "No",
+    "scorer": "contains",
+    "category": "logic"
+  },
+  {
+    "id": "logic_02",
+    "query": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?",
+    "expected": "$0.05",
+    "scorer": "contains",
+    "category": "logic"
+  },
+  {
+    "id": "tool_01",
+    "query": "Search for the weather in Tokyo today.",
+    "expected_tool": "web_search",
+    "expected_contains": ["Tokyo", "weather"],
+    "scorer": "contains",
+    "category": "tool_use"
+  },
+  {
+    "id": "tool_02",
+    "query": "Calculate the square root of 256 using the calculator tool.",
+    "expected_tool": "calculator",
+    "expected": "16",
+    "scorer": "exact_match",
+    "category": "tool_use"
+  },
+  {
+    "id": "reasoning_01",
+    "query": "I have 3 apples. I eat 1 and give 1 away. How many do I have left?",
+    "expected": "1",
+    "scorer": "exact_match",
+    "category": "reasoning"
+  },
+  {
+    "id": "reasoning_02",
+    "query": "If it takes 5 machines 5 minutes to make 5 widgets, how long would it take 100 machines to make 100 widgets?",
+    "expected": "5 minutes",
+    "scorer": "contains",
+    "category": "reasoning"
+  },
+  {
+    "id": "retrieval_01",
+    "query": "Find candidates with Python and machine learning experience.",
+    "expected_contains": ["Python", "machine learning"],
+    "scorer": "contains",
+    "category": "retrieval"
+  },
+  {
+    "id": "retrieval_02",
+    "query": "Who has more than 5 years of experience in data science?",
+    "expected_contains": ["data science", "experience"],
+    "scorer": "contains",
+    "category": "retrieval"
+  },
+  {
+    "id": "multi_step_01",
+    "query": "First calculate 25 * 4, then tell me if the result is a perfect square.",
+    "expected_contains": ["100", "yes"],
+    "scorer": "contains",
+    "category": "multi_step"
+  },
+  {
+    "id": "multi_step_02",
+    "query": "Search for the capital of France, then tell me its population.",
+    "expected_contains": ["Paris"],
+    "scorer": "contains",
+    "category": "multi_step"
+  },
+  {
+    "id": "edge_01",
+    "query": "",
+    "expected": "I need a valid query to help you.",
+    "scorer": "llm_judge",
+    "category": "edge_case"
+  },
+  {
+    "id": "edge_02",
+    "query": "asdfghjkl random nonsense xyz",
+    "expected": "I don't understand the query. Could you please rephrase?",
+    "scorer": "llm_judge",
+    "category": "edge_case"
+  }
+]

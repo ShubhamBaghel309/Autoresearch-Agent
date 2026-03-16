@@ -1,0 +1,63 @@
+# ============================================================
+# AutoResearch-Agents Configuration
+# ============================================================
+# This is the single source of truth for all settings.
+# Copy this file, edit the values, and run `python autoresearch.py`.
+
+# --- Meta-Agent (The "Scientist" that rewrites your agent) ---
+meta_agent:
+  # The LLM that acts as the autonomous researcher.
+  # Must be a frontier-class model capable of reading and writing
+  # complex Python code (Claude 3.5 Sonnet, GPT-4o, GPT-5, etc.)
+  provider: "openai"              # "openai" or "anthropic"
+  model: "gpt-4o"                 # e.g. "gpt-4o", "claude-sonnet-4-20250514"
+  api_key_env: "OPENAI_API_KEY"   # Name of the env var holding the API key
+  temperature: 0.7                # Higher = more creative experiments
+
+# --- Target Agent (The agent being optimized) ---
+target_agent:
+  # Path to the single Python file the Meta-Agent is allowed to edit.
+  # This file MUST contain a function: run_agent(query: str) -> str
+  editable_file: "agent.py"
+  
+  # Safety limits for each benchmark run
+  timeout_seconds: 120            # Kill a single benchmark task after this
+  max_steps: 25                   # Max LLM calls the target agent can make per task
+
+# --- Evaluation ---
+evaluation:
+  # Path to the benchmark file (JSON array of test scenarios)
+  benchmark_file: "benchmark.json"
+  
+  # Default scorer: "exact_match", "contains", or "llm_judge"
+  # Can be overridden per-task in benchmark.json
+  default_scorer: "contains"
+  
+  # Only used when scorer = "llm_judge"
+  judge_model: "gpt-4o-mini"
+  judge_api_key_env: "OPENAI_API_KEY"
+
+# --- Budget Controls ---
+budget:
+  max_experiments: 50             # Stop after this many mutation attempts
+  max_cost_usd: 10.00            # Hard stop if estimated cost exceeds this
+  max_wall_time_hours: 8.0       # Hard stop after this many hours
+
+# --- Observability ---
+# Tracing is pluggable: local JSON (free), LangSmith, or Langfuse
+tracing:
+  backend: "local"                # "local", "langsmith", or "langfuse"
+  
+  # LangSmith settings (only if backend = "langsmith")
+  langsmith_api_key_env: "LANGSMITH_API_KEY"
+  langsmith_project: "autoresearch-agents"
+  
+  # Langfuse settings (only if backend = "langfuse")
+  langfuse_host: "http://localhost:3000"
+  langfuse_public_key_env: "LANGFUSE_PUBLIC_KEY"
+  langfuse_secret_key_env: "LANGFUSE_SECRET_KEY"
+
+# --- Git Integration ---
+git:
+  enabled: true                   # Auto-commit improvements, auto-revert regressions
+  commit_message_prefix: "[autoresearch]"
