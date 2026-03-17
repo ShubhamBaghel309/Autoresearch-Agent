@@ -140,20 +140,118 @@ class TraceCollector:
             json.dump(trace.to_dict(), f, indent=2, default=str)
 
     def _save_langsmith(self, trace: Trace):
-        """Save trace to LangSmith (placeholder — requires langsmith SDK)."""
-        # TODO: Implement LangSmith integration
-        # from langsmith import Client
-        # client = Client(api_key=os.environ.get(self.config.get("langsmith_api_key_env")))
-        # client.create_run(...)
-        self._save_local(trace)  # Fallback to local
+        """Save trace to LangSmith using the langsmith SDK.
+        Falls back to local JSON if the package is not installed.
+        """
+        try:
+            from langsmith import Client  # type: ignore[import]
+        except ImportError:
+            self._save_local(trace)
+            return
+
+        api_key_env = self.config.get("tracing", {}).get("langsmith_api_key_env", "LANGSMITH_API_KEY")
+        project = self.config.get("tracing", {}).get("langsmith_project", "autoresearch-agents")
+        api_key = os.environ.get(api_key_env)
+
+        if not api_key:
+            self._save_local(trace)
+            return
+
+        try:
+            client = Client(api_key=api_key)
+            import uuid
+            run_id = str(uuid.uuid4())
+
+            # Create parent run for the full task
+            client.create_run(
+                id=run_id,
+                name=f"autoresearch/{trace.task_id}",
+                run_type="chain",
+                project_name=project,
+                inputs={"query": trace.query},
+                start_time=datetime.fromtimestamp(trace.start_time, tz=timezone.utc),
+            )
+
+            # Create child runs for each step
+            for step in trace.steps:
+                step_run_type = "llm" if step.step_type == "llm_call" else "tool"
+                child_id = str(uuid.uuid4())
+                start_dt = datetime.fromtimestamp(step.start_time, tz=timezone.utc)
+                end_dt = datetime.fromtimestamp(step.end_time, tz=timezone.utc) if step.end_time else None
+                client.create_run(
+                    id=child_id,
+                    parent_run_id=run_id,
+                    name=step.name,
+                    run_type=step_run_type,
+                    project_name=project,
+                    inputs={"input": step.input_data},
+                    outputs={"output": step.output_data},
+                    error=step.error,
+                    start_time=start_dt,
+                    end_time=end_dt,
+                )
+
+            # End the parent run
+            end_time = datetime.fromtimestamp(trace.end_time, tz=timezone.utc) if trace.end_time else datetime.now(tz=timezone.utc)
+            client.update_run(
+                run_id=run_id,
+                outputs={"answer": trace.agent_output, "success": trace.success, "score": trace.score},
+                end_time=end_time,
+            )
+        except Exception as e:
+            print(f"  [trace] LangSmith save failed ({e}), falling back to local.")
+            self._save_local(trace)
 
     def _save_langfuse(self, trace: Trace):
-        """Save trace to Langfuse (placeholder — requires langfuse SDK)."""
-        # TODO: Implement Langfuse integration
-        # from langfuse import Langfuse
-        # langfuse = Langfuse(host=self.config.get("langfuse_host"))
-        # langfuse.trace(...)
-        self._save_local(trace)  # Fallback to local
+        """Save trace to Langfuse using the langfuse SDK.
+        Falls back to local JSON if the package is not installed.
+        """
+        try:
+            from langfuse import Langfuse  # type: ignore[import]
+        except ImportError:
+            self._save_local(trace)
+            return
+
+        host = self.config.get("tracing", {}).get("langfuse_host", "http://localhost:3000")
+        pub_key_env = self.config.get("tracing", {}).get("langfuse_public_key_env", "LANGFUSE_PUBLIC_KEY")
+        sec_key_env = self.config.get("tracing", {}).get("langfuse_secret_key_env", "LANGFUSE_SECRET_KEY")
+        public_key = os.environ.get(pub_key_env)
+        secret_key = os.environ.get(sec_key_env)
+
+        if not public_key or not secret_key:
+            self._save_local(trace)
+            return
+
+        try:
+            lf = Langfuse(public_key=public_key, secret_key=secret_key, host=host)
+
+            # Create the top-level trace
+            lf_trace = lf.trace(
+                name=f"autoresearch/{trace.task_id}",
+                input={"query": trace.query},
+                metadata={"success": trace.success, "score": trace.score},
+            )
+
+            # Add a span for each step
+            for step in trace.steps:
+                lf_trace.span(
+                    name=step.name,
+                    input={"input": step.input_data},
+                    output={"output": step.output_data},
+                    metadata={
+                        "step_type": step.step_type,
+                        "latency_ms": step.to_dict().get("latency_ms"),
+                        "tokens_in": step.tokens_in,
+                        "tokens_out": step.tokens_out,
+                        "error": step.error,
+                    },
+                )
+
+            lf_trace.update(output={"answer": trace.agent_output})
+            lf.flush()
+        except Exception as e:
+            print(f"  [trace] Langfuse save failed ({e}), falling back to local.")
+            self._save_local(trace)
 
     def get_failed_traces(self) -> list[dict]:
         """Return only the traces where the agent failed."""

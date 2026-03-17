@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoResearch-Agents Dashboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .gradient-text {
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-image: linear-gradient(90deg, #3b82f6, #8b5cf6);
+        }
+        .status-kept { background-color: #dcfce7; color: #166534; }
+        .status-reverted { background-color: #fee2e2; color: #991b1b; }
+        .status-error { background-color: #fef9c3; color: #854d0e; }
+        .status-baseline { background-color: #dbeafe; color: #1e40af; }
+    </style>
+</head>
+<body class="text-slate-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center shrink-0 shadow-sm">
+        <div class="flex items-center space-x-3">
+            <div class="text-2xl font-bold tracking-tight">🧬 Auto<span class="gradient-text">Research</span></div>
+            <div class="px-2 py-1 bg-slate-100 text-slate-500 text-xs font-semibold rounded-md border border-slate-200">v2.0</div>
+        </div>
+        <div class="flex items-center space-x-4">
+            <div class="flex items-center space-x-2">
+                <div id="connection-indicator" class="w-2 h-2 rounded-full bg-slate-400"></div>
+                <span id="connection-status" class="text-sm font-medium text-slate-500">Connecting...</span>
+            </div>
+            <div class="text-sm text-slate-500 border-l pl-4 border-slate-200 py-1">
+                Target: <span class="font-mono text-slate-700 bg-slate-100 px-1 py-0.5 rounded">agent.py</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-1 p-6 grid grid-cols-12 gap-6 overflow-hidden">
+        
+        <!-- Left Column (Stats & Chart) -->
+        <div class="col-span-12 lg:col-span-5 flex flex-col gap-6 h-full overflow-hidden">
+            
+            <!-- Key Metrics -->
+            <div class="grid grid-cols-2 gap-4 shrink-0">
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                    <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-1">Best Score</h3>
+                    <div class="flex items-baseline space-x-2">
+                        <span id="stat-best-score" class="text-4xl font-bold text-slate-800">--%</span>
+                        <span id="stat-best-exp" class="text-sm text-green-600 font-medium bg-green-50 px-2 py-0.5 rounded-full border border-green-100 hidden">Exp </span>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                    <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Experiments</h3>
+                    <div class="flex items-baseline space-x-2">
+                        <span id="stat-total-exp" class="text-4xl font-bold text-slate-800">0</span>
+                        <span id="stat-total-cost" class="text-sm text-slate-500 font-medium"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chart -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm flex-1 flex flex-col min-h-0">
+                <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+                    <h3 class="font-semibold text-slate-800">Evolution of Score</h3>
+                    <div class="text-xs bg-slate-100 text-slate-500 px-2 py-1 rounded">Targeting 100%</div>
+                </div>
+                <div class="p-4 flex-1 min-h-0 relative">
+                    <canvas id="scoreChart"></canvas>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Column (Experiment Log) -->
+        <div class="col-span-12 lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-full overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center shrink-0">
+                <h3 class="font-semibold text-slate-800">Experiment Log</h3>
+                <span id="latest-exp-badge" class="text-xs font-semibold px-2 py-1 rounded-full bg-blue-50 text-blue-600 border border-blue-100 opacity-0 transition-opacity">New Experiment</span>
+            </div>
+            
+            <div id="log-container" class="flex-1 overflow-y-auto p-2 bg-slate-50/50">
+                <!-- Log entries will be injected here -->
+                <div id="empty-state" class="h-full flex flex-col items-center justify-center text-slate-400">
+                    <svg class="w-12 h-12 mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    <p>No experiments ran yet.</p>
+                    <p class="text-sm">Run <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600">autoresearch run</code></p>
+                </div>
+            </div>
+        </div>
+        
+    </main>
+
+    <script>
+        // State
+        const state = {
+            experiments: [],
+            bestScore: 0,
+            bestExpId: null,
+            totalCost: 0
+        };
+
+        // DOM Elements
+        const els = {
+            scoreChart: document.getElementById('scoreChart'),
+            logContainer: document.getElementById('logContainer'),
+            emptyState: document.getElementById('empty-state'),
+            logList: document.getElementById('log-container'),
+            statBestScore: document.getElementById('stat-best-score'),
+            statBestExp: document.getElementById('stat-best-exp'),
+            statTotalExp: document.getElementById('stat-total-exp'),
+            statTotalCost: document.getElementById('stat-total-cost'),
+            connIndicator: document.getElementById('connection-indicator'),
+            connStatus: document.getElementById('connection-status'),
+            latestBadge: document.getElementById('latest-exp-badge')
+        };
+
+        // Chart.js Setup
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        const ctx = els.scoreChart.getContext('2d');
+        
+        // Gradient for line
+        const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+        gradient.addColorStop(0, 'rgba(59, 130, 246, 0.2)');
+        gradient.addColorStop(1, 'rgba(59, 130, 246, 0)');
+
+        const myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Success Rate (%)',
+                    data: [],
+                    borderColor: '#3b82f6',
+                    backgroundColor: gradient,
+                    borderWidth: 2,
+                    pointBackgroundColor: '#fff',
+                    pointBorderColor: '#3b82f6',
+                    pointBorderWidth: 2,
+                    pointRadius: 4,
+                    pointHoverRadius: 6,
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#1e293b',
+                        padding: 10,
+                        titleFont: { size: 13 },
+                        bodyFont: { size: 14, weight: 'bold' },
+                        displayColors: false,
+                        callbacks: {
+                            title: (items) => `Experiment #${items[0].label}`,
+                            label: (item) => `Score: ${item.raw}%`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        grid: { color: '#f1f5f9', drawBorder: false },
+                        ticks: { color: '#94a3b8', padding: 10, callback: (val) => val + '%' }
+                    },
+                    x: {
+                        grid: { display: false, drawBorder: false },
+                        ticks: { color: '#94a3b8', maxRotation: 0 }
+                    }
+                },
+                interaction: {
+                    intersect: false,
+                    mode: 'index',
+                },
+            }
+        });
+
+        // Initialize Data
+        async function fetchInitialData() {
+            try {
+                const res = await fetch('/api/experiments');
+                const data = await res.json();
+                
+                if (data.experiments && data.experiments.length > 0) {
+                    els.emptyState.classList.add('hidden');
+                    data.experiments.forEach(exp => processExperiment(exp, false));
+                    updateUI();
+                }
+            } catch (err) {
+                console.error("Failed to fetch initial data", err);
+            }
+        }
+
+        // Process a single experiment event
+        function processExperiment(exp, isNew = false) {
+            state.experiments.push(exp);
+            
+            // Update stats
+            const score = exp.score || 0;
+            if (score > state.bestScore) {
+                state.bestScore = score;
+                state.bestExpId = exp.id || 0;
+            }
+            
+            // Estimate cost based on tokens (rough) if available
+            if (exp.tokens_in && exp.tokens_out) {
+                state.totalCost += (exp.tokens_in / 1e6 * 2.5) + (exp.tokens_out / 1e6 * 10);
+            }
+
+            // Update Chart Data
+            myChart.data.labels.push(exp.id || 0);
+            myChart.data.datasets[0].data.push(score);
+            
+            // Update point colors based on kept/reverted
+            if (!myChart.data.datasets[0].pointBackgroundColor) {
+                myChart.data.datasets[0].pointBackgroundColor = [];
+                myChart.data.datasets[0].pointBorderColor = [];
+            }
+            
+            const isKept = exp.kept;
+            const isBaseline = exp.type === 'baseline';
+            
+            let color = '#ef4444'; // Red for reverted
+            if (isBaseline) color = '#3b82f6'; // Blue for baseline
+            else if (isKept) color = '#10b981'; // Green for kept
+            
+            // Need to make it an array if it's currently a string
+            if (typeof myChart.data.datasets[0].pointBackgroundColor === 'string') {
+                myChart.data.datasets[0].pointBackgroundColor = [];
+                myChart.data.datasets[0].pointBorderColor = [];
+            }
+            
+            myChart.data.datasets[0].pointBackgroundColor.push('#fff');
+            myChart.data.datasets[0].pointBorderColor.push(color);
+
+            // Add to DOM
+            renderLogCard(exp);
+
+            if (isNew) {
+                updateUI();
+                // Flash badge
+                els.latestBadge.classList.remove('opacity-0');
+                setTimeout(() => els.latestBadge.classList.add('opacity-0'), 2000);
+            }
+        }
+
+        // Render Log Card
+        function renderLogCard(exp) {
+            els.emptyState.classList.add('hidden');
+            
+            const isKept = exp.kept;
+            const isBaseline = exp.type === 'baseline';
+            
+            let statusClass = 'status-reverted';
+            let statusText = 'Reverted';
+            let icon = '<svg class="w-3 h-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>';
+            
+            if (isBaseline) {
+                statusClass = 'status-baseline';
+                statusText = 'Baseline';
+                icon = '<svg class="w-3 h-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>';
+            } else if (isKept) {
+                statusClass = 'status-kept';
+                statusText = 'Kept';
+                icon = '<svg class="w-3 h-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+            }
+
+            const errorHtml = exp.error ? `<div class="mt-3 p-2 bg-red-50 text-red-800 text-xs font-mono rounded border border-red-100">${exp.error}</div>` : '';
+            const reasonHtml = exp.reason ? `<div class="mt-2 text-xs text-slate-500 font-medium">${exp.reason}</div>` : '';
+
+            const card = document.createElement('div');
+            card.className = 'bg-white p-4 rounded-lg border border-slate-200 shadow-sm mb-3 transition-all hover:shadow-md';
+            card.innerHTML = `
+                <div class="flex justify-between items-start mb-2">
+                    <div class="flex items-center space-x-2">
+                        <span class="font-bold text-slate-800 text-lg">#${exp.id || '?'}</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wide ${statusClass}">${icon}${statusText}</span>
+                        ${exp.type === 'diff_failed' ? '<span class="px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wide status-error">Parse Error</span>' : ''}
+                    </div>
+                    <div class="text-xl font-bold ${isKept || isBaseline ? 'text-slate-800' : 'text-slate-400'}">${exp.score || 0}%</div>
+                </div>
+                <div class="text-sm text-slate-700 leading-relaxed font-mono bg-slate-50 p-3 rounded border border-slate-100 shadow-inner">
+                    ${exp.hypothesis ? exp.hypothesis.replace(/\n/g, '<br>') : 'No hypothesis recorded.'}
+                </div>
+                ${reasonHtml}
+                ${errorHtml}
+            `;
+            
+            // Prepend so newest is at the top
+            els.logList.insertBefore(card, els.logList.firstChild);
+        }
+
+        // Update overall UI stats
+        function updateUI() {
+            myChart.update();
+            
+            els.statTotalExp.textContent = state.experiments.length;
+            els.statBestScore.textContent = `${state.bestScore}%`;
+            
+            if (state.bestExpId !== null) {
+                els.statBestExp.textContent = `Exp #${state.bestExpId}`;
+                els.statBestExp.classList.remove('hidden');
+            }
+            
+            if (state.totalCost > 0) {
+                els.statTotalCost.textContent = `~$${state.totalCost.toFixed(2)}`;
+            }
+        }
+
+        // SSE Connection
+        function connectSSE() {
+            const source = new EventSource('/api/stream');
+            
+            source.onopen = () => {
+                els.connIndicator.className = 'w-2 h-2 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]';
+                els.connStatus.textContent = 'Live';
+                els.connStatus.className = 'text-sm font-medium text-green-600';
+            };
+            
+            source.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                processExperiment(data, true);
+            };
+            
+            source.onerror = () => {
+                els.connIndicator.className = 'w-2 h-2 rounded-full bg-red-500 animate-pulse';
+                els.connStatus.textContent = 'Disconnected. Retrying...';
+                els.connStatus.className = 'text-sm font-medium text-red-500';
+                source.close();
+                setTimeout(connectSSE, 3000); // Reconnect
+            };
+        }
+
+        // Boot
+        fetchInitialData().then(() => {
+            connectSSE();
+        });
+    </script>
+</body>
+</html>

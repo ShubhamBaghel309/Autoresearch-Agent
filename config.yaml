@@ -43,6 +43,17 @@ budget:
   max_cost_usd: 10.00            # Hard stop if estimated cost exceeds this
   max_wall_time_hours: 8.0       # Hard stop after this many hours
 
+# --- Codebase Context (v2.0 — Multi-File Understanding) ---
+# Tells the Meta-Agent about your full project structure so it can
+# make intelligent decisions about what to change and why.
+codebase:
+  project_root: "."               # Root directory to crawl
+  include: ["**/*.py"]            # Glob patterns for files to analyze
+  exclude: ["venv/**", "tests/**", "__pycache__/**"]  # Ignore these
+  in_scope_files: ["agent.py"]    # Files the Meta-Agent is ALLOWED to edit
+  context_files: ["README.md"]    # Read-only files for understanding (like Karpathy)
+  max_prompt_tokens: 8000         # Max tokens for codebase context in prompt
+
 # --- Observability ---
 # Tracing is pluggable: local JSON (free), LangSmith, or Langfuse
 tracing:

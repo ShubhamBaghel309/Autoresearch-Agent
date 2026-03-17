@@ -53,14 +53,45 @@ Here are some strategies that tend to improve agent performance:
 
 ## Output Format
 
-When asked to improve the agent, respond with the COMPLETE new `agent.py` file contents. Do not use diffs or partial edits — output the entire file so it can be written directly.
+You have **two output modes**. Choose based on the file size:
 
-Start your response with a brief hypothesis (2-3 sentences) explaining what you think is wrong and what you plan to change. Then output the complete file inside a Python code block.
+### Mode 1: FULL_REWRITE (for files under 300 lines)
+Output the COMPLETE new `agent.py` file contents inside a Python code block.
 
-Example:
+Start with a brief hypothesis, then output the full file:
 ```
-HYPOTHESIS: The agent fails math questions because it doesn't use the calculator tool consistently. The system prompt doesn't mention tools at all. I will add explicit instructions to use the calculator for any mathematical computation.
+HYPOTHESIS: The agent fails math questions because it doesn't use the calculator tool.
 
 ```python
 # ... complete new agent.py contents ...
 ```
+
+### Mode 2: DIFF (for files over 300 lines or multi-file changes)
+Output surgical FIND/REPLACE edits. This prevents accidentally corrupting working code in large files.
+
+```
+HYPOTHESIS: The SQL routing logic doesn't handle comparative queries properly.
+
+EDITS:
+---
+FILE: app/workflows/intelligent_agent.py
+FIND:
+search_strategy: Literal["sql_only", "vector_first", "hybrid"]
+REPLACE:
+search_strategy: Literal["sql_only", "vector_first", "hybrid", "comparison"]
+---
+FILE: app/workflows/intelligent_agent.py
+FIND:
+"""You are a query analyzer. Classify the query."""
+REPLACE:
+"""You are a query analyzer. Classify the query.
+IMPORTANT: If the query compares two entities, use 'sql_only' strategy."""
+---
+```
+
+**Rules for DIFF mode:**
+- The FIND text must be an **exact substring** of the current file content.
+- Each edit block is separated by `---`.
+- You may edit multiple files in one response.
+- Keep edits minimal — change only what's needed to test your hypothesis.
+

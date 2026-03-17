@@ -26,3 +26,7 @@ traces/
 
 # Environment
 .env
+
+# Local experiment secrets and outputs
+resume_experiment/config.yaml
+resume_experiment/eval_results.json

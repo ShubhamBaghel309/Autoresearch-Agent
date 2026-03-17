@@ -244,3 +244,212 @@ def rollback(agent_file: str = "agent.py", git_enabled: bool = True) -> bool:
     
     print("  [mutate] ✗ Could not rollback!")
     return False
+
+
+# ─────────────────────────────────────────────────────────
+# Smart Diff Engine (v2.0)
+# ─────────────────────────────────────────────────────────
+
+def parse_diff_block(diff_text: str) -> list[dict]:
+    """
+    Parse the Meta-Agent's diff output into a list of edit operations.
+    
+    Expected format:
+        EDITS:
+        ---
+        FILE: path/to/file.py
+        FIND:
+        <exact text to find>
+        REPLACE:
+        <replacement text>
+        ---
+        FILE: path/to/another_file.py
+        FIND:
+        <exact text to find>
+        REPLACE:
+        <replacement text>
+        ---
+    
+    Returns a list of dicts: [{"file": str, "find": str, "replace": str}]
+    """
+    edits = []
+    
+    # Split by --- separators
+    blocks = diff_text.split("---")
+    
+    for block in blocks:
+        block = block.strip()
+        if not block or "FILE:" not in block:
+            continue
+        
+        # Extract FILE
+        file_match = None
+        find_text = None
+        replace_text = None
+        
+        lines = block.split("\n")
+        current_section = None
+        current_lines = []
+        
+        for line in lines:
+            stripped = line.strip()
+            
+            if stripped.startswith("FILE:"):
+                file_match = stripped[5:].strip()
+            elif stripped == "FIND:" or stripped.startswith("FIND:"):
+                # Save previous section
+                if current_section == "find":
+                    find_text = "\n".join(current_lines)
+                elif current_section == "replace":
+                    replace_text = "\n".join(current_lines)
+                current_section = "find"
+                current_lines = []
+                # Check if content is on the same line
+                after = stripped[5:].strip()
+                if after:
+                    current_lines.append(after)
+            elif stripped == "REPLACE:" or stripped.startswith("REPLACE:"):
+                if current_section == "find":
+                    find_text = "\n".join(current_lines)
+                current_section = "replace"
+                current_lines = []
+                after = stripped[8:].strip()
+                if after:
+                    current_lines.append(after)
+            else:
+                if current_section:
+                    current_lines.append(line)  # Keep original indentation
+        
+        # Save last section
+        if current_section == "find":
+            find_text = "\n".join(current_lines)
+        elif current_section == "replace":
+            replace_text = "\n".join(current_lines)
+        
+        if file_match and find_text is not None and replace_text is not None:
+            edits.append({
+                "file": file_match,
+                "find": find_text.strip(),
+                "replace": replace_text.strip(),
+            })
+    
+    return edits
+
+
+def apply_diff(
+    diff_text: str,
+    project_root: str = ".",
+    git_enabled: bool = True,
+) -> tuple[bool, str]:
+    """
+    Apply surgical diff-based edits to one or more files.
+    
+    Features:
+    - Parses the Meta-Agent's FIND/REPLACE blocks
+    - Backs up every modified file
+    - Applies edits one at a time
+    - Validates each modified file (syntax check)
+    - ATOMIC ROLLBACK: if any file fails, ALL files revert
+    
+    Args:
+        diff_text: The Meta-Agent's diff output (EDITS: ... blocks)
+        project_root: Root directory of the project
+        git_enabled: Whether to use git for rollback
+    
+    Returns:
+        (success: bool, message: str)
+    """
+    edits = parse_diff_block(diff_text)
+    
+    if not edits:
+        return False, "No valid FIND/REPLACE edits found in the diff output"
+    
+    print(f"  [diff] Parsed {len(edits)} edit(s) across {len(set(e['file'] for e in edits))} file(s)")
+    
+    # Track all modified files for atomic rollback
+    modified_files = {}  # filepath -> original_content
+    
+    for i, edit in enumerate(edits, 1):
+        filepath = os.path.join(os.path.abspath(project_root), edit["file"])
+        
+        if not os.path.exists(filepath):
+            # Rollback all previous changes
+            _atomic_rollback(modified_files)
+            return False, f"File not found: {edit['file']}"
+        
+        # Backup original content (only first time for each file)
+        if filepath not in modified_files:
+            with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+                modified_files[filepath] = f.read()
+        
+        # Read current content (may have been modified by previous edit)
+        with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+            content = f.read()
+        
+        # Check that FIND text exists
+        if edit["find"] not in content:
+            # Try with normalized whitespace
+            normalized_find = " ".join(edit["find"].split())
+            normalized_content = " ".join(content.split())
+            if normalized_find not in normalized_content:
+                _atomic_rollback(modified_files)
+                return False, (
+                    f"Edit {i}: FIND text not found in {edit['file']}. "
+                    f"Expected: '{edit['find'][:100]}...'"
+                )
+            # If found with normalization, let's try a more flexible replace
+            # Find the actual text using a line-by-line approach
+            find_lines = edit["find"].strip().split("\n")
+            content_lines = content.split("\n")
+            found = False
+            for start_idx in range(len(content_lines) - len(find_lines) + 1):
+                match = True
+                for j, find_line in enumerate(find_lines):
+                    if find_line.strip() != content_lines[start_idx + j].strip():
+                        match = False
+                        break
+                if match:
+                    # Replace maintaining original indentation style
+                    replace_lines = edit["replace"].strip().split("\n")
+                    content_lines[start_idx:start_idx + len(find_lines)] = replace_lines
+                    content = "\n".join(content_lines)
+                    found = True
+                    break
+            if not found:
+                _atomic_rollback(modified_files)
+                return False, f"Edit {i}: Could not match FIND text in {edit['file']} even with flexible matching"
+        else:
+            # Exact match — simple replace
+            content = content.replace(edit["find"], edit["replace"], 1)
+        
+        # Write the modified content
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write(content)
+        
+        print(f"  [diff] Edit {i}/{len(edits)}: {edit['file']} ✓")
+    
+    # Validate all modified files
+    print("  [diff] Validating all modified files...")
+    for filepath in modified_files:
+        if filepath.endswith(".py"):
+            ok, err = validate_syntax(filepath)
+            if not ok:
+                print(f"  [diff] ✗ Syntax error in {os.path.basename(filepath)}: {err[:200]}")
+                _atomic_rollback(modified_files)
+                return False, f"Syntax error after diff in {os.path.basename(filepath)}: {err}"
+    
+    print(f"  [diff] ✓ All {len(edits)} edits applied and validated!")
+    return True, f"Applied {len(edits)} edit(s) successfully"
+
+
+def _atomic_rollback(modified_files: dict):
+    """Restore ALL modified files to their original content."""
+    print(f"  [diff] Atomic rollback: restoring {len(modified_files)} file(s)...")
+    for filepath, original_content in modified_files.items():
+        try:
+            with open(filepath, "w", encoding="utf-8") as f:
+                f.write(original_content)
+            print(f"  [diff] Restored: {os.path.basename(filepath)}")
+        except Exception as e:
+            print(f"  [diff] ✗ Failed to restore {os.path.basename(filepath)}: {e}")
+

@@ -1,2 +1,9 @@
 openai>=1.0.0
 pyyaml>=6.0
+anthropic
+pytest
+click
+fastapi
+uvicorn
+sse-starlette
+jinja2

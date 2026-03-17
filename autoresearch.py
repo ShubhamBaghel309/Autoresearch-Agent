@@ -36,7 +36,8 @@ except ImportError:
     HAS_ANTHROPIC = False
 
 from evaluate import run_evaluation
-from mutate import apply_mutation, rollback, backup_file, restore_backup, git_commit
+from mutate import apply_mutation, rollback, backup_file, restore_backup, git_commit, apply_diff
+from context import CodebaseContext
 
 
 # ─────────────────────────────────────────────────────────
@@ -259,7 +260,8 @@ def build_meta_agent_prompt(
     current_code: str,
     eval_report: dict,
     experiment_history: str,
-    agent_file: str = "agent.py"
+    agent_file: str = "agent.py",
+    codebase_context: str = ""
 ) -> str:
     """Build the user message for the Meta-Agent with all the context."""
     
@@ -299,6 +301,8 @@ def build_meta_agent_prompt(
 
 {experiment_history}
 
+{codebase_context}
+
 ## Your Task
 
 Analyze the failed tasks above. Form a specific hypothesis about WHY they failed.
@@ -308,7 +312,8 @@ Remember:
 1. The `run_agent(query: str) -> str` function signature MUST be preserved.
 2. Be scientific — focus on fixing the root cause of the failures.
 3. Don't repeat experiments that already failed (see history above).
-4. Output the COMPLETE file contents in a Python code block.
+4. Use the Codebase Overview above to understand the full project structure.
+5. Output the COMPLETE file contents in a Python code block.
 """
     return prompt
 
@@ -358,14 +363,37 @@ def run_autoresearch(config_path: str = "config.yaml"):
     )
     logger = ExperimentLogger()
     
+    # Initialize Codebase Context Engine (v2.0)
+    codebase_config = config.get("codebase", {})
+    codebase_ctx = None
+    codebase_context_str = ""
+    if codebase_config.get("project_root"):
+        print("\n[Context] Building codebase context...")
+        codebase_ctx = CodebaseContext(
+            project_root=codebase_config.get("project_root", "."),
+            include_patterns=codebase_config.get("include", ["**/*.py"]),
+            exclude_patterns=codebase_config.get("exclude", []),
+            in_scope_files=codebase_config.get("in_scope_files", [agent_file]),
+            context_files=codebase_config.get("context_files", []),
+            max_prompt_tokens=codebase_config.get("max_prompt_tokens", 8000),
+        )
+        codebase_context_str = codebase_ctx.format_for_prompt()
+        summary = codebase_ctx.build_summary()
+        print(f"  Found {summary['total_files']} files ({summary['total_lines']:,} lines)")
+        if summary['top_files']:
+            print(f"  Top file: {summary['top_files'][0]['path']} (score: {summary['top_files'][0]['importance_score']})")
+        print(f"  Context token estimate: ~{summary['token_estimate']:,}")
+    
     print("\n" + "=" * 60)
-    print("  🧬 AutoResearch-Agents")
+    print("  🧬 AutoResearch-Agents v2.0")
     print("  Autonomous AI Agent Architecture Optimizer")
     print("=" * 60)
     print(f"  Meta-Agent: {provider}/{model}")
     print(f"  Target: {agent_file}")
     print(f"  Benchmark: {benchmark_file}")
     print(f"  Budget: ${budget.max_cost_usd:.2f} / {budget.max_experiments} experiments / {budget.max_wall_time_hours}h")
+    if codebase_ctx:
+        print(f"  Codebase: {summary['total_files']} files analyzed")
     print("=" * 60)
     
     # ──── STEP 0: Baseline Evaluation ────
@@ -424,7 +452,8 @@ def run_autoresearch(config_path: str = "config.yaml"):
             current_code=current_code,
             eval_report=latest_report,
             experiment_history=experiment_history,
-            agent_file=agent_file
+            agent_file=agent_file,
+            codebase_context=codebase_context_str
         )
         
         try:
@@ -448,72 +477,101 @@ def run_autoresearch(config_path: str = "config.yaml"):
             })
             continue
         
-        # Extract hypothesis and code
-        hypothesis, new_code = extract_code_from_response(response_text)
-        
-        if not new_code:
-            print(f"  [!] Meta-Agent did not produce any code. Skipping.")
-            logger.log({
-                "id": experiment_id,
-                "type": "no_code",
-                "hypothesis": hypothesis[:500],
-                "score": best_score,
-                "kept": False,
-            })
-            continue
-        
-        print(f"  Hypothesis: {hypothesis[:200]}...")
-        print(f"  New code: {len(new_code)} characters")
-        
-        # ──── STEP 2: Mutate ────
-        print(f"\n[Step 2] Applying mutation...")
-        
-        # Define a fix function for syntax errors
-        def meta_agent_fix(code: str, error: str) -> str:
-            fix_prompt = f"""The code you produced has an error:
+        # ──── STEP 2: Handle Response & Mutate ────
+        if "EDITS:" in response_text:
+            # ── MODE 2: DIFF ──
+            print(f"\n[Step 2] Applying DIFF mutation...")
+            hypothesis = response_text.split("EDITS:")[0].strip()
+            print(f"  Hypothesis: {hypothesis[:200]}...")
+            
+            success, msg = apply_diff(
+                diff_text=response_text,
+                project_root=codebase_config.get("project_root", "."),
+                git_enabled=git_enabled
+            )
+            
+            if not success:
+                print(f"  [!] Diff apply failed: {msg}")
+                logger.log({
+                    "id": experiment_id,
+                    "type": "diff_failed",
+                    "hypothesis": hypothesis[:500],
+                    "error": msg,
+                    "score": best_score,
+                    "kept": False,
+                })
+                continue
+            
+            # Since diff succeeded, we don't have a single "new_code" string to save
+            # We just proceed to evaluation
+            tokens_in, tokens_out = tokens_in, tokens_out # Keep standard tracking
+            
+        else:
+            # ── MODE 1: FULL REWRITE ──
+            hypothesis, new_code = extract_code_from_response(response_text)
+            
+            if not new_code:
+                print(f"  [!] Meta-Agent did not produce any code or diff. Skipping.")
+                logger.log({
+                    "id": experiment_id,
+                    "type": "no_code",
+                    "hypothesis": response_text[:500],
+                    "score": best_score,
+                    "kept": False,
+                })
+                continue
+            
+            print(f"\n[Step 2] Applying FULL_REWRITE mutation...")
+            print(f"  Hypothesis: {hypothesis[:200]}...")
+            print(f"  New code: {len(new_code)} characters")
+            
+            # Define a fix function for syntax errors
+            def meta_agent_fix(code: str, error: str) -> str:
+                fix_prompt = f"""The code you produced has an error:
+    
+    ERROR: {error}
+    
+    Please fix the error and return the COMPLETE corrected file.
+    Only output the Python code block, nothing else.
+    
+    Current broken code:
+    ```python
+    {code}
+    ```"""
+                try:
+                    fix_response, fix_tin, fix_tout = call_meta_agent(
+                        provider=provider, model=model, api_key=api_key,
+                        system_prompt="You are a Python debugging assistant. Fix the error and return the complete corrected code.",
+                        user_message=fix_prompt,
+                        temperature=0.0
+                    )
+                    budget.add_usage(model, fix_tin, fix_tout)
+                    _, fixed_code = extract_code_from_response(fix_response)
+                    return fixed_code if fixed_code else code
+                except Exception:
+                    return code
+            
 
-ERROR: {error}
-
-Please fix the error and return the COMPLETE corrected file.
-Only output the Python code block, nothing else.
-
-Current broken code:
-```python
-{code}
-```"""
-            try:
-                fix_response, fix_tin, fix_tout = call_meta_agent(
-                    provider=provider, model=model, api_key=api_key,
-                    system_prompt="You are a Python debugging assistant. Fix the error and return the complete corrected code.",
-                    user_message=fix_prompt,
-                    temperature=0.0
-                )
-                budget.add_usage(model, fix_tin, fix_tout)
-                _, fixed_code = extract_code_from_response(fix_response)
-                return fixed_code if fixed_code else code
-            except Exception:
-                return code
-        
-        success, msg = apply_mutation(
-            new_code=new_code,
-            agent_file=agent_file,
-            git_enabled=git_enabled,
-            commit_prefix=commit_prefix,
-            max_fix_attempts=3,
-            meta_agent_fix_fn=meta_agent_fix
-        )
-        
-        if not success:
-            print(f"  [!] Mutation failed: {msg}")
-            logger.log({
-                "id": experiment_id,
-                "type": "mutation_failed",
-                "hypothesis": hypothesis[:500],
-                "error": msg,
-                "score": best_score,
-                "kept": False,
-            })
-            continue
+            success, msg = apply_mutation(
+                new_code=new_code,
+                agent_file=agent_file,
+                git_enabled=git_enabled,
+                commit_prefix=commit_prefix,
+                max_fix_attempts=3,
+                meta_agent_fix_fn=meta_agent_fix
+            )
+            
+            if not success:
+                print(f"  [!] Mutation failed: {msg}")
+                logger.log({
+                    "id": experiment_id,
+                    "type": "mutation_failed",
+                    "hypothesis": hypothesis[:500],
+                    "error": msg,
+                    "score": best_score,
+                    "kept": False,
+                })
+                continue
         
         # ──── STEP 3: Evaluate ────
         print(f"\n[Step 3] Evaluating new agent...")

@@ -1,0 +1,107 @@
+[
+  {
+    "task_id": "task_001",
+    "query": "Find candidates with more than 5 years of experience in Python and AWS.",
+    "expected_output": "Candidates with skills in Python and AWS and more than 5 years of experience.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_002",
+    "query": "Who has the most experience in Machine Learning?",
+    "expected_output": "Candidate with the highest total_experience_years in Machine Learning.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_003",
+    "query": "List candidates with a B.Tech degree from IIT.",
+    "expected_output": "Candidates with a B.Tech degree from any IIT.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_004",
+    "query": "How many candidates have AWS certification?",
+    "expected_output": "Number of candidates with AWS certification.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_005",
+    "query": "Find candidates with skills in both Python and Java.",
+    "expected_output": "Candidates with skills in both Python and Java.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_006",
+    "query": "Show me candidates who worked at Google.",
+    "expected_output": "Candidates with work experience at Google.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_007",
+    "query": "Find candidates in Bangalore with Machine Learning experience.",
+    "expected_output": "Candidates located in Bangalore with Machine Learning experience.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_008",
+    "query": "Who has published papers in ACM?",
+    "expected_output": "Candidates who have published papers in ACM.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_009",
+    "query": "List candidates with a minimum of 3 years of experience in Data Science.",
+    "expected_output": "Candidates with at least 3 years of experience in Data Science.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_010",
+    "query": "Find candidates with projects related to Healthcare.",
+    "expected_output": "Candidates with projects related to Healthcare.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_011",
+    "query": "Who has the highest CGPA in their B.Tech degree?",
+    "expected_output": "Candidate with the highest CGPA in their B.Tech degree.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_012",
+    "query": "Find candidates who have worked as a Data Scientist.",
+    "expected_output": "Candidates who have held the role of Data Scientist.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_013",
+    "query": "List candidates with experience in both AWS and Azure.",
+    "expected_output": "Candidates with experience in both AWS and Azure.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_014",
+    "query": "Who has the most advanced projects in AI?",
+    "expected_output": "Candidates with the most advanced projects in AI.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  },
+  {
+    "task_id": "task_015",
+    "query": "Find candidates with experience in startups.",
+    "expected_output": "Candidates with work experience in startups.",
+    "scorer": "contains",
+    "category": "Reasoning"
+  }
+]
